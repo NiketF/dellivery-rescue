@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eef2ef">
+  <title>Dellivery Rescue</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="mark" aria-hidden="true">↗</div>
+    <div class="identity"><strong>Dellivery</strong><span>Rescue desk</span></div>
+    <div class="mode" id="mode" hidden><span></span><b id="mode-label"></b></div>
+  </header>
+  <main id="ops" class="workspace" hidden>
+    <div class="page-title"><div><h1>Delivery exceptions</h1><p>Track failed deliveries and help customers receive their parcels.</p></div>
+      <button id="refresh" class="quiet" type="button">↻ Refresh</button></div>
+    <p id="error" class="error" role="status" hidden></p>
+    <form id="login" class="login" hidden><label for="secret">Team access token</label><input type="password" id="secret" autocomplete="off" required>
+      <button>Open desk</button></form>
+    <div id="desk" hidden>
+      <section class="metrics" aria-label="Pilot metrics">
+        <div><span>Contacted</span><strong id="contacted">–</strong><small>Chats started</small></div>
+        <div><span>Resolved</span><strong id="resolved">–</strong><small>Confirmed TMS outcomes</small></div>
+        <div><span>Rescue rate</span><strong id="rescued">–</strong><small>Rescue actions / contacted</small></div>
+        <div><span>Median resolution</span><strong id="median">–</strong><small>From first outreach</small></div>
+      </section>
+      <div class="content">
+        <section class="queue" aria-label="Shipment queue">
+          <div class="section-heading"><h2>Shipment queue</h2><span id="count"></span></div>
+          <div class="filters"><input id="search" type="search" placeholder="Find AWB or brand" aria-label="Search shipments">
+            <select id="filter" aria-label="Filter by status">
+              <option value="">All statuses</option><option value="active">In progress</option>
+              <option value="needs_review">Needs review</option><option value="human">Human takeover</option>
+              <option value="resolved">Resolved</option><option value="returned">Returned</option>
+              <option value="opted_out">Opted out</option><option value="closed">Closed</option>
+            </select>
+          </div>
+          <div id="queue-list" class="queue-list"></div>
+        </section>
+        <section class="detail" aria-label="Selected shipment">
+          <div id="empty" class="empty"><p>Select a shipment to view its conversation.</p></div>
+          <div id="detail" hidden>
+            <div class="detail-title"><div><h2 id="awb"></h2><p id="shipment-meta"></p></div><span id="status" class="pill"></span></div>
+            <div class="actions"><a id="customer-link" class="quiet" target="_blank" rel="noopener">Open customer chat ↗</a>
+              <button id="takeover" type="button">Take over</button></div>
+            <div class="tabs"><button id="tab-chat" aria-pressed="true">Conversation</button><button id="tab-time" aria-pressed="false">Timeline</button></div>
+            <div id="thread" class="thread" aria-live="polite"></div>
+            <div id="timeline" class="timeline" aria-live="polite" hidden></div>
+            <form id="reply" class="composer" hidden><input id="reply-text" required maxlength="1200" autocomplete="off" aria-label="Operator reply" placeholder="Reply as an operator"><button>Send</button></form>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <main id="chat" class="chat-page" hidden>
+    <section class="customer-chat">
+      <header><div class="avatar">D</div><div><h1>Dellivery Support</h1><p id="chat-meta">Delivery help</p></div></header>
+      <div id="chat-thread" class="thread" aria-live="polite"></div>
+      <p id="chat-error" class="error" role="status" hidden></p>
+      <form id="chat-form" class="composer"><input id="chat-text" required maxlength="1200" autocomplete="off" aria-label="Your message" placeholder="Type a message"><button>Send</button></form>
+      <p class="chat-foot" id="chat-foot">Send STOP to opt out.</p>
+    </section>
+  </main>
+</body>
+</html>

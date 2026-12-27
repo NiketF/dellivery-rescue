@@ -1,0 +1,6 @@
+.git
+.sandbox-key
+.env
+*.sqlite*
+__pycache__
+pilot-pack

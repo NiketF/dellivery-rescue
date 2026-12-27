@@ -1,0 +1,48 @@
+# Dellivery Rescue
+
+Dellivery Rescue opens a multilingual delivery chat when the transport management system (TMS) reports a failed delivery. It collects a correction, asks the customer to confirm it, and records the result in the TMS. The ops desk shows the queue, chat, timeline and pilot metrics.
+
+## Run
+
+Requires Python 3.11 or later. No packages or model API key are required.
+
+    python server.py
+
+Open http://localhost:8000. The default workspace uses fictional shipments. Select a row, open its customer chat, and try “Tomorrow morning” followed by “Yes”. The current Indian calendar still applies. For a reusable set of steps, see [the walkthrough](docs/walkthrough.md).
+
+To run against the contest sandbox, create a dedicated key at the [sandbox API](https://d2fx6o52qv8n2b.cloudfront.net/). Pass these values as environment variables.
+
+| Name | Purpose |
+| --- | --- |
+| TMS_API_KEY | Enables the real sandbox poller. Omit for the synthetic ops demo. |
+| OPS_TOKEN | Team access token. Required with TMS_API_KEY. Use at least 20 characters. |
+| ENABLE_EVAL | Set to 1 to enable the two official evaluator routes. Each caller supplies its own sandbox key on start. |
+| DB_PATH | SQLite file, defaults to rescue.sqlite. Put it on a persistent writable volume for deployment. |
+| PORT | Defaults to 8000. |
+| REMIND_AFTER_SECONDS | Defaults to 900 after outreach. |
+| HANDOFF_AFTER_SECONDS | Defaults to 1800 after outreach, and never before the reminder. |
+
+Use one application instance behind HTTPS. The SQLite write journal and rate limiter assume one instance. Sandbox evaluator keys are held in process memory for six hours. After a restart or expiry, call the start hook again with the same key. Stored conversations are isolated by tenant and evaluator conversations are excluded from the public ops demo.
+
+The deployment can leave TMS_API_KEY unset so judges can open the demo desk without a sign-in. With ENABLE_EVAL=1, their evaluator calls still perform real writes against their sandbox tenant. To evaluate the live ops poller itself, use a separate deployment with TMS_API_KEY and OPS_TOKEN.
+
+## Evaluator hooks
+
+- POST /api/eval/conversations with awb and tms_api_key in JSON returns conversation_id and messages. It loads the NDR from that tenant's sandbox.
+- POST /api/eval/conversations/{id}/messages with text in JSON returns messages. The handler waits for the TMS request and its retries. An unverified write stays in the timeline for review.
+
+## Verify
+
+    python -m unittest -v
+    python evaluate.py <path-to-contest-pilot-zip>
+
+The corpus harness checks the outcome, language, selected slot or corrected address, and no-reply case with a fixed midweek reference date and stub serviceability. It does not measure the hidden evaluator, sandbox accuracy or live delivery results. The pilot data and sandbox credentials stay out of the repo.
+
+## Design
+
+1. A paginated poller imports open NDRs. Each unique tenant and NDR creates one outreach chat. The WhatsApp-style customer channel uses per-shipment links. Real WhatsApp delivery and outbound voice are outside the pilot.
+2. A local multilingual intent classifier helps route unclear text. The structured dialog uses explicit extraction and per-language templates for proposals, corrections, opt-out and refusal. Classification alone cannot confirm or write an action. Free-form messages never go to an external model.
+3. The orchestrator stores the confirmed operation before making a write. Every retry uses the same payload and idempotency key. It records confirmed results separately from unverified responses and can retry a stored operation after a restart when the tenant key is available.
+4. The team can take over and reply, then resume automation. STOP immediately blocks further automated and operator messages. The database contains restricted chat text, including any address typed by the customer. The public demo uses fictional data. Phone numbers from the feed are converted to keyed contact fingerprints, and raw chat text and TMS credentials do not enter diagnostic logs.
+
+See [discovery](docs/discovery.md) for client context, pilot metrics and rollout scope.

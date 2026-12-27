@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dellivery-rescue
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q agent.py copybook.py server.py service.py tms.py
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: ENABLE_EVAL
+        value: "1"
+      - key: DB_PATH
+        value: /tmp/dellivery-rescue.sqlite
