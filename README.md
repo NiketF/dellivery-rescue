@@ -2,6 +2,10 @@
 
 Dellivery Rescue opens a multilingual delivery chat when the transport management system (TMS) reports a failed delivery. It collects a correction, asks the customer to confirm it, and records the result in the TMS. The ops desk shows the queue, chat, timeline and pilot metrics.
 
+[Live demo](https://dellivery-rescue-g285.onrender.com/) · [Walkthrough](docs/walkthrough.md)
+
+The public demo uses Render Free in Singapore. It can take about a minute to wake after inactivity. The demo uses ephemeral storage. It can be reset by a restart or deploy. Its test hooks write to the supplied TMS sandbox, and no external AI provider is called.
+
 ## Run
 
 Requires Python 3.11 or later. No packages or model API key are required.
@@ -35,6 +39,8 @@ The deployment can leave TMS_API_KEY unset so judges can open the demo desk with
 
     python -m unittest -v
     python evaluate.py <path-to-contest-pilot-zip>
+
+The public corpus baseline was 300/300. The live sandbox check verified the re-attempt, address update, payment-link request, return, and opt-out through HTTP evaluator hooks. A local fault test verifies that two attempts with the same ID produce one write when the first response is dropped.
 
 The corpus harness checks the outcome, language, selected slot or corrected address, and no-reply case with a fixed midweek reference date and stub serviceability. It does not measure the hidden evaluator, sandbox accuracy or live delivery results. The pilot data and sandbox credentials stay out of the repo.
 

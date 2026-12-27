@@ -25,8 +25,6 @@ def run_case(case, store, diagnostics=False):
     gold = case["gold"]
     proposed = None
     serviceability = []
-    check = client.pincode
-
     def check_pin(pin):
         serviceability.append(pin)
         return len(pin) == 6 and pin.isdigit() and pin[0] != "0"

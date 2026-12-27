@@ -85,7 +85,14 @@ function renderQueue() {
     button.append(el("strong", row.awb), el("small", row.brand + " · " + reasons[row.reason]),
       el("span", statuses[row.status], "pill " + row.status));
     button.addEventListener("click", () => {
+      if (row.id === selected && current) return;
       selected = row.id;
+      current = null;
+      $("detail").hidden = true;
+      $("empty").hidden = false;
+      $("empty").querySelector("p").textContent = "Loading conversation…";
+      $("reply-text").value = "";
+      showTab(false);
       renderQueue();
       button.closest("#queue-list").querySelector("[aria-current=true]")?.focus();
       loadDetail().catch((err) => errorAt("error", err));
