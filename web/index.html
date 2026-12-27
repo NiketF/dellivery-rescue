@@ -3,25 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#17234b">
+  <meta name="theme-color" content="#1a2e34">
   <title>Dellivery Rescue</title>
+  <link rel="icon" type="image/png" href="/brand.png">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
   <main id="ops" class="ops-shell" hidden>
-    <aside class="rail">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">d.</span><span><strong>Dellivery</strong><small>Rescue desk</small></span></a>
-      <nav aria-label="Desk navigation">
-        <a class="nav-active" href="/" aria-current="page"><span aria-hidden="true">▤</span> Delivery desk</a>
-        <button id="guide" type="button"><span aria-hidden="true">?</span> Executive guide</button>
-      </nav>
-      <div class="rail-footer" id="mode" hidden><span class="live-dot" aria-hidden="true"></span><span id="mode-label"></span></div>
-    </aside>
+    <header class="app-header">
+      <div class="header-inner">
+        <a class="brand" href="/"><img src="/brand.png" width="38" height="38" alt=""><span><strong>Dellivery</strong><small>Delivery operations</small></span></a>
+        <div class="header-actions">
+          <span class="environment" id="mode-label" hidden></span>
+          <button id="guide" class="bare" type="button">Desk guide</button>
+        </div>
+      </div>
+    </header>
     <div class="workspace">
       <header class="page-title">
-        <div><h1>Delivery desk</h1><p>Review missed deliveries, follow the conversation, and confirm what changed.</p></div>
-        <button id="refresh" class="quiet" type="button"><span aria-hidden="true">↻</span> Refresh</button>
+        <h1>Delivery exceptions</h1>
+        <button id="refresh" class="quiet" type="button">Refresh</button>
       </header>
       <p id="error" class="error" role="alert" hidden></p>
       <p id="initial" class="loading" role="status">Loading the delivery desk…</p>
@@ -30,19 +32,19 @@
         <button class="primary">Open desk</button>
       </form>
       <div id="desk" hidden>
-        <section id="demo" class="demo-banner" aria-labelledby="demo-title" hidden>
-          <div><h2 id="demo-title">Try a delivery rescue</h2><p>Open the customer chat, send a suggested reply, then confirm. Return here to see the case status and activity change.</p></div>
-          <button id="new-demo" class="quiet" type="button">Start fresh demo</button>
-        </section>
-        <section class="metrics" aria-label="Pilot metrics">
-          <article><span>Chats started</span><strong id="contacted">–</strong><small>Initial messages sent</small></article>
-          <article><span>Outcomes recorded</span><strong id="resolved">–</strong><small id="resolved-note">Rescue actions and returns</small></article>
-          <article><span>Rescue rate</span><strong id="rescued">–</strong><small id="rescued-note">Rescue actions ÷ chats started</small></article>
-          <article><span>Median resolution</span><strong id="median">–</strong><small>From outreach to recorded outcome</small></article>
-        </section>
+        <dl class="metrics" aria-label="Pilot metrics">
+          <div><dt>Shipments contacted</dt><dd id="contacted">—</dd></div>
+          <div><dt>Outcomes recorded</dt><dd id="resolved">—</dd></div>
+          <div><dt>Rescue rate</dt><dd id="rescued">—</dd></div>
+          <div><dt>Median time to resolve</dt><dd id="median">—</dd></div>
+        </dl>
         <div class="content">
           <section class="panel queue" aria-labelledby="queue-heading">
             <div class="section-heading"><h2 id="queue-heading">Shipment queue</h2><span id="count" class="count"></span></div>
+            <div class="queue-views" aria-label="Queue views">
+              <button id="queue-all" type="button" aria-pressed="true">All shipments</button>
+              <button id="queue-review" type="button" aria-pressed="false">Needs review <span id="review-count"></span></button>
+            </div>
             <div class="filters"><input id="search" type="search" placeholder="Search tracking ID or brand" aria-label="Search shipments">
               <select id="filter" aria-label="Filter by status">
                 <option value="">All statuses</option><option value="active">In progress</option>
@@ -51,32 +53,38 @@
                 <option value="opted_out">Opted out</option><option value="closed">Closed</option>
               </select>
             </div>
+            <div class="queue-columns" aria-hidden="true"><span>Shipment</span><span>Issue</span><span>Status</span></div>
             <div id="queue-list" class="queue-list"></div>
           </section>
           <section class="panel detail" aria-label="Selected shipment">
             <div id="empty" class="empty" role="status"><p>Select a shipment to view its conversation.</p></div>
             <div id="detail" hidden>
-              <div class="detail-title"><div><h2 id="awb" tabindex="-1"></h2><p id="shipment-meta"></p></div><span id="status" class="pill"></span></div>
+              <div class="detail-title"><div><h2 id="awb" tabindex="-1"></h2><p id="shipment-meta"></p></div><span id="status" class="case-status"></span></div>
               <div class="case-next" id="case-next" aria-live="polite"><strong id="case-summary"></strong><p id="case-hint"></p></div>
               <div class="actions">
-                <a id="customer-link" class="primary" target="_blank" rel="noopener">Open customer chat <span aria-hidden="true">↗</span></a>
-                <button id="takeover" class="quiet" type="button">Take over</button>
+                <a id="customer-link" class="primary" target="_blank" rel="noopener">Open customer chat <span class="sr-only"> (new tab)</span></a>
+                <button id="takeover" class="quiet" type="button">Take over chat</button>
               </div>
-              <div class="tabs" aria-label="Shipment views"><button id="tab-chat" type="button" aria-pressed="true">Conversation</button><button id="tab-time" type="button" aria-pressed="false">Activity</button></div>
+              <div class="tabs" aria-label="Shipment views"><button id="tab-chat" type="button" aria-pressed="true">Conversation</button><button id="tab-time" type="button" aria-pressed="false">Shipment history</button></div>
               <div id="thread" class="thread" role="log"></div>
               <div id="timeline" class="timeline" aria-live="polite" hidden></div>
-              <form id="reply" class="composer" hidden><label class="sr-only" for="reply-text">Operator reply</label><input id="reply-text" required maxlength="1200" autocomplete="off" placeholder="Message the customer as the operator"><button class="primary">Send</button></form>
+              <form id="reply" class="composer" hidden><label class="sr-only" for="reply-text">Operator reply</label><input id="reply-text" required maxlength="1200" autocomplete="off" placeholder="Reply to the customer"><button class="primary">Send</button></form>
             </div>
           </section>
         </div>
       </div>
     </div>
     <dialog id="guide-dialog" aria-labelledby="guide-title">
-      <div class="guide-top"><h2 id="guide-title">Executive guide</h2><form method="dialog"><button class="quiet">Close</button></form></div>
+      <div class="guide-top"><h2 id="guide-title">Delivery desk guide</h2><form method="dialog"><button class="quiet">Close</button></form></div>
+      <section id="demo" class="practice" hidden>
+        <h3>Practice with sample shipments</h3>
+        <p>Open the Wakefit customer chat, send the suggested slot, and confirm it. Check the result in Shipment history. Use Needs review to practice taking over a case.</p>
+        <button id="new-demo" class="quiet" type="button">Start fresh practice</button>
+      </section>
       <ol class="guide-steps">
         <li><strong>Find and review the shipment.</strong> Search by tracking ID or brand. Check the reason, previous messages and current status.</li>
         <li><strong>Let the customer confirm the change.</strong> The chat can collect a new slot, address, payment request or return. A proposed change waits for customer confirmation.</li>
-        <li><strong>Verify the outcome in Activity.</strong> Check for a recorded result. A payment request can send a link while payment remains pending.</li>
+        <li><strong>Verify the outcome in Shipment history.</strong> Check for a recorded result. A payment request can send a link while payment remains pending.</li>
         <li><strong>Take over when the case needs a person.</strong> Claim the chat before you reply. If a transport update is unverified, check the transport system before arranging another one.</li>
       </ol>
       <h3>When a case gets stuck</h3>
@@ -90,7 +98,7 @@
   </main>
   <main id="chat" class="chat-page" hidden>
     <section class="customer-chat">
-      <header class="chat-header"><span class="brand-mark" aria-hidden="true">d.</span><div><h1 id="chat-title">Dellivery Support</h1><p id="chat-meta">Delivery help</p></div><span id="chat-demo" class="chat-demo" hidden>Demo</span></header>
+      <header class="chat-header"><img src="/brand.png" width="38" height="38" alt=""><div><h1 id="chat-title">Dellivery Support</h1><p id="chat-meta">Delivery help</p></div><span id="chat-demo" class="chat-demo" hidden>Demo</span></header>
       <div id="chat-context" class="chat-context" hidden><strong id="chat-context-title"></strong><p id="chat-context-body"></p></div>
       <div id="chat-thread" class="thread" role="log"></div>
       <div id="chat-suggestions" class="suggestions" hidden></div>

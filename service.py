@@ -294,5 +294,18 @@ SEED = [
 
 def seed_demo(store, scope):
     for awb, brand, reason, city, language in SEED:
-        store.start(scope, {"ndr_id": awb, "awb": awb, "brand": brand, "reason_code": reason,
-                             "address": {"city": city}, "customer": {"preferred_language": language}})
+        state = store.start(scope, {"ndr_id": awb, "awb": awb, "brand": brand, "reason_code": reason,
+                                    "address": {"city": city}, "customer": {"preferred_language": language}})
+        if reason != "FUTURE_DELIVERY_REQUESTED":
+            continue
+        # Give the practice queue one realistic case that has already exhausted its reminder.
+        opened = state["started"] - 2400
+        reminded = opened + 900
+        state["started"] = opened
+        state.update(status="needs_review", reminded=True, reminded_at=reminded)
+        for entry in state["messages"] + state["timeline"]:
+            entry["at"] = opened
+        state["messages"].append({"role": "agent", "text": agent.say(state, c.REMINDER), "at": reminded})
+        state["timeline"].extend([{"at": reminded, "kind": "reminder_sent"},
+                                  {"at": opened + 1800, "kind": "no_reply_handoff"}])
+        store.save(state)

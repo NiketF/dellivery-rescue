@@ -102,6 +102,9 @@ function pick(id, focusOnMobile) {
 function renderQueue() {
   const search = $("search").value.trim().toLowerCase();
   const filter = $("filter").value;
+  $("queue-all").setAttribute("aria-pressed", String(filter !== "needs_review"));
+  $("queue-review").setAttribute("aria-pressed", String(filter === "needs_review"));
+  $("review-count").textContent = rows.filter((row) => row.status === "needs_review").length;
   const priority = {needs_review: 0, human: 1, active: 2};
   const shown = rows.filter((row) => (!filter || filter === row.status) &&
     (!search || (row.awb + " " + row.brand).toLowerCase().includes(search)))
@@ -117,8 +120,10 @@ function renderQueue() {
     button.type = "button";
     button.dataset.id = row.id;
     if (row.id === selected) button.setAttribute("aria-current", "true");
-    button.append(el("strong", row.awb), el("small", row.brand + " · " + reasons[row.reason]),
-      el("span", statuses[row.status], "pill " + row.status));
+    const shipment = el("span", undefined, "shipment");
+    shipment.append(el("strong", row.awb), el("small", row.brand));
+    button.append(shipment, el("span", reasons[row.reason], "issue"),
+      el("span", statuses[row.status], "case-status " + row.status));
     button.addEventListener("click", () => pick(row.id, true));
     return button;
   }));
@@ -136,17 +141,19 @@ function outcomeCard(s) {
     active: s.awaiting_confirmation ? ["Waiting for customer confirmation", "The proposed change has not been saved."] :
       ["Automation is on", "The chat collects the change and asks the customer to confirm before saving."],
     needs_review: ["Review this shipment", pending ? "Check the transport system before trying another update." :
-      "No confirmed outcome yet. Read the conversation and take over when ready."],
-    human: ["You control this conversation", "Reply below. Resume automation when you have finished."],
+      s.timeline.some((event) => event.kind === "no_reply_handoff") ?
+        "The customer has not replied after one reminder. Take over to follow up." :
+        "Read the conversation, then take over if the customer needs help."],
+    human: ["An operator is handling this chat", "Reply to the customer below, or resume automation."],
     resolved: [(outcomes[s.outcome] || "Rescue recorded") + slot,
       s.outcome === "payment-mode" ? recorded + " Payment can still be pending." : recorded],
     returned: ["Return to sender recorded", recorded],
-    opted_out: ["Customer opted out", pending ? "Outreach has stopped. Check Activity for the transport update." :
+    opted_out: ["Customer opted out", pending ? "Outreach has stopped. Check Shipment history for the transport update." :
       "Outreach has stopped for this customer."],
     closed: ["Conversation closed", "Check the conversation for the reason."]
   };
   const [title, hint] = summaries[s.status] || ["Shipment", ""];
-  $("case-next").dataset.state = s.status;
+  $("case-next").dataset.state = s.awaiting_confirmation ? "awaiting_confirmation" : s.status;
   if ($("case-summary").textContent !== title) $("case-summary").textContent = title;
   if ($("case-hint").textContent !== hint) $("case-hint").textContent = hint;
 }
@@ -163,10 +170,13 @@ async function loadDetail(focus = false) {
   $("awb").textContent = s.awb;
   $("shipment-meta").textContent = [s.brand, s.city, reasons[s.reason], languageName[s.language]].filter(Boolean).join(" · ");
   $("status").textContent = statuses[s.status];
-  $("status").className = "pill " + s.status;
+  $("status").className = "case-status " + s.status;
   $("customer-link").href = s.chat_url;
+  const hasPrimaryChatLink = !$("demo").hidden && s.status === "active";
+  $("customer-link").className = hasPrimaryChatLink ? "primary" : "quiet";
+  $("takeover").className = hasPrimaryChatLink ? "quiet" : "primary";
   $("takeover").hidden = terminal.has(s.status);
-  $("takeover").textContent = s.status === "human" ? "Resume automation" : "Take over";
+  $("takeover").textContent = s.status === "human" ? "Resume automation" : "Take over chat";
   $("reply").hidden = s.status !== "human" || !$("timeline").hidden;
   outcomeCard(s);
   renderMessages($("thread"), s.messages);
@@ -193,16 +203,16 @@ async function refresh(fresh = false) {
     const info = await api(fresh ? "/api/ops/demo" : "/api/ops/queue", fresh ? {} : undefined);
     $("login").hidden = true;
     $("desk").hidden = false;
-    $("mode").hidden = false;
+    $("mode-label").hidden = false;
     $("demo").hidden = info.mode !== "demo";
-    $("mode-label").textContent = info.mode === "demo" ? "Private demo" : "TMS sandbox";
+    $("mode-label").textContent = info.mode === "demo" ? "Demo workspace" : "TMS sandbox";
     rows = info.rows;
     const m = info.metrics;
     $("contacted").textContent = m.contacted;
     $("resolved").textContent = m.resolved;
-    $("resolved-note").textContent = m.resolved ? m.rescued + " rescue actions · " + (m.resolved - m.rescued) + " returns" : "Rescue actions and returns";
+    $("resolved").title = m.rescued + " rescue actions, " + (m.resolved - m.rescued) + " returns";
     $("rescued").textContent = m.rescued_pct + "%";
-    $("rescued-note").textContent = m.rescued + " of " + m.contacted + " chats started";
+    $("rescued").title = m.rescued + " rescue actions out of " + m.contacted + " chats started";
     $("median").textContent = m.median_minutes === null ? "—" : m.median_minutes < 1 ? "<1 min" : m.median_minutes + " min";
     if (fresh) {
       $("search").value = "";
@@ -261,8 +271,28 @@ function ops() {
   $("guide").addEventListener("click", () => $("guide-dialog").showModal());
   $("search").addEventListener("input", renderQueue);
   $("filter").addEventListener("change", renderQueue);
+  $("queue-all").addEventListener("click", () => {
+    $("filter").value = "";
+    renderQueue();
+    if (!selected && rows.length) pick(rows[0].id, false);
+  });
+  $("queue-review").addEventListener("click", () => {
+    $("filter").value = "needs_review";
+    renderQueue();
+    const review = rows.find((row) => row.status === "needs_review" &&
+      (row.awb + " " + row.brand).toLowerCase().includes($("search").value.trim().toLowerCase()));
+    if (!review) {
+      pick(null, false);
+      $("empty").querySelector("p").textContent = "No shipments need review in this view.";
+    } else if (current?.status !== "needs_review") {
+      pick(review.id, false);
+    }
+  });
   $("refresh").addEventListener("click", () => refresh());
-  $("new-demo").addEventListener("click", () => refresh(true));
+  $("new-demo").addEventListener("click", () => {
+    $("guide-dialog").close();
+    refresh(true);
+  });
   $("tab-chat").addEventListener("click", () => showTab(false));
   $("tab-time").addEventListener("click", () => showTab(true));
   $("login").addEventListener("submit", (event) => {
