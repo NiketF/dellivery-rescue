@@ -99,6 +99,14 @@ class Store:
                                 (scope,)).fetchall()
         return [json.loads(row[0]) for row in rows]
 
+    def demo_scopes(self, cutoff):
+        with self.db() as conn:
+            conn.execute("""DELETE FROM threads WHERE scope GLOB 'demo-*'
+                         AND scope IN (SELECT scope FROM threads WHERE scope GLOB 'demo-*'
+                                       GROUP BY scope HAVING MAX(updated) < ?)""", (cutoff,))
+            scopes = conn.execute("SELECT DISTINCT scope FROM threads WHERE scope GLOB 'demo-*'")
+            return [row[0] for row in scopes]
+
     def retain_eval_key(self, scope, key):
         with self.eval_lock:
             current = now()
@@ -165,7 +173,11 @@ class Store:
             s["status"] = "needs_review"
             return message(s, "agent", agent.say(s, c.UNVERIFIED)) if not operation.get("warned") else []
         target, line = WRITES[action]
-        s.update(status=target, outcome=action, pending=None, operation=None, closed=now())
+        closed = now()
+        if action != "opt-out":
+            result = {key: operation["payload"][key] for key in ("date", "slot")} if action == "reattempt" else {}
+            s.update(result=result, delivery_outcome=action, resolved_at=closed)
+        s.update(status=target, outcome=action, pending=None, operation=None, closed=closed)
         timeline(s, "write_confirmed", action=action)
         if line is None:
             return []
@@ -180,6 +192,8 @@ class Store:
         stable = str(uuid.uuid5(uuid.NAMESPACE_URL, s["id"] + ":" + action))
         s["operation"] = {**proposal, "id": stable, "retryable": True, "retry_at": now() + 60}
         if action == "opt-out":
+            if s["status"] in {"resolved", "returned"} and not s.get("delivery_outcome"):
+                s.update(delivery_outcome=s["outcome"], resolved_at=s["closed"])
             s.update(status="opted_out", pending=None, outcome=action, closed=now())
             self.suppress(s)
         timeline(s, "write_started", action=action)
@@ -209,7 +223,7 @@ class Store:
             message(s, "customer", raw)
             s["first_reply"] = s["first_reply"] or now()
             replies = []
-            if s["status"] != "human":
+            if s["status"] == "active" or (s["status"] == "needs_review" and s["operation"]):
                 if s["operation"]:
                     if s["operation"].get("retryable"):
                         replies = self._commit(s, client)
@@ -278,7 +292,7 @@ SEED = [
 ]
 
 
-def seed_demo(store):
+def seed_demo(store, scope):
     for awb, brand, reason, city, language in SEED:
-        store.start("demo", {"ndr_id": awb, "awb": awb, "brand": brand, "reason_code": reason,
+        store.start(scope, {"ndr_id": awb, "awb": awb, "brand": brand, "reason_code": reason,
                              "address": {"city": city}, "customer": {"preferred_language": language}})

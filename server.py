@@ -4,12 +4,14 @@ import json
 import logging
 import os
 import re
+import secrets
 import statistics
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie, CookieError
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from service import DemoTMS, Store, seed_demo
 from tms import TMS, TmsError
@@ -25,26 +27,26 @@ if KEY and len(OPS) < 20:
 
 STORE = Store(os.getenv("DB_PATH", "rescue.sqlite"))
 CLIENT = TMS(KEY) if KEY else DemoTMS()
-SCOPE = ("ops-" + CLIENT.scope) if KEY else "demo"
-if not KEY:
-    seed_demo(STORE)
+SCOPE = "ops-" + CLIENT.scope if KEY else None
+DEMO_AGE = 24 * 60 * 60
 log = logging.getLogger("rescue")
 
 
 def public(s, chat=False):
+    fields = ("awb", "brand", "status", "language", "reason", "outcome", "result")
     if chat:
-        return {k: s.get(k) for k in ("awb", "brand", "status", "messages", "language")}
-    result = {k: s.get(k) for k in ("id", "awb", "brand", "reason", "city", "language",
-                                    "status", "outcome", "started", "first_reply", "closed")}
-    # Conversation text stays behind the ops or per-chat credentials.
-    return result
+        return {**{k: s.get(k) for k in (*fields, "messages")},
+                "demo": s["scope"].startswith("demo-"),
+                "can_confirm": s["status"] == "active" and bool(s.get("pending")) and not s.get("operation")}
+    return {**{k: s.get(k) for k in (*fields, "id", "city", "started", "first_reply", "closed")},
+            "awaiting_confirmation": s["status"] == "active" and bool(s.get("pending"))}
 
 
 def metrics(rows):
     contacted = sum(any(m["role"] == "agent" for m in s["messages"]) for s in rows)
-    resolved = [s for s in rows if s["status"] in {"resolved", "returned"}]
-    rescued = sum(s["status"] == "resolved" for s in resolved)
-    minutes = [max(0, s["closed"] - s["started"]) / 60 for s in resolved]
+    resolved = [s for s in rows if s.get("delivery_outcome") or s["status"] in {"resolved", "returned"}]
+    rescued = sum((s.get("delivery_outcome") or s["outcome"]) != "rto" for s in resolved)
+    minutes = [max(0, (s.get("resolved_at") or s["closed"]) - s["started"]) / 60 for s in resolved]
     return {"contacted": contacted, "resolved": len(resolved), "rescued": rescued,
             "rescued_pct": round(100 * rescued / contacted, 1) if contacted else 0,
             "median_minutes": round(statistics.median(minutes), 1) if minutes else None}
@@ -68,6 +70,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+        if getattr(self, "demo_cookie", None):
+            self.send_header("Set-Cookie", self.demo_cookie)
         self.end_headers()
         self.wfile.write(body)
 
@@ -93,15 +97,44 @@ class Handler(BaseHTTPRequestHandler):
         if KEY and not hmac.compare_digest(self.token().encode(), OPS.encode()):
             raise APIError(401, "Enter your team access token.")
 
+    def ops_scope(self, create=False, fresh=False):
+        if KEY:
+            return SCOPE
+        value = ""
+        if not fresh:
+            try:
+                cookie = SimpleCookie(self.headers.get("Cookie", ""))
+                value = cookie["rescue_demo"].value if "rescue_demo" in cookie else ""
+            except CookieError:
+                pass
+        identity, _, signature = value.partition(".")
+        if re.fullmatch(r"[a-f0-9]{32}", identity) and hmac.compare_digest(
+                signature.encode(), self.demo_signature(identity).encode()):
+            scope = "demo-" + identity
+            if STORE.recent(scope):
+                return scope
+        if not create:
+            return None
+        identity = secrets.token_hex(16)
+        scope = "demo-" + identity
+        seed_demo(STORE, scope)
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        self.demo_cookie = (f"rescue_demo={identity}.{self.demo_signature(identity)}; "
+                            f"Path=/; Max-Age={DEMO_AGE}; HttpOnly; SameSite=Lax{secure}")
+        return scope
+
+    def demo_signature(self, identity):
+        return hmac.digest(STORE.secret.encode(), identity.encode(), "sha256").hex()
+
     def find(self, identity, kind):
         s = STORE.get(identity)
         if not s:
             raise APIError(404, "Conversation not found.")
         if kind == "eval" and s["scope"].startswith("eval-"):
             return s
-        if kind == "ops" and s["scope"] == SCOPE:
+        if kind == "ops" and s["scope"] == self.ops_scope():
             return s
-        if kind == "chat" and s["scope"] == SCOPE and hmac.compare_digest(
+        if kind == "chat" and (s["scope"] == SCOPE or s["scope"].startswith("demo-")) and hmac.compare_digest(
                 s["chat_token"].encode(), self.token().encode()):
             return s
         raise APIError(404, "Conversation not found.")
@@ -153,8 +186,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/ops/"):
             self.require_ops()
-            if method == "GET" and path == "/api/ops/queue":
-                rows = STORE.recent(SCOPE)
+            restart = method == "POST" and path == "/api/ops/demo"
+            if restart and KEY:
+                raise APIError(404, "Route not found.")
+            if restart or (method == "GET" and path == "/api/ops/queue"):
+                rows = STORE.recent(self.ops_scope(create=True, fresh=restart))
                 return self.json({"rows": [public(s) for s in rows], "metrics": metrics(rows),
                                   "mode": "sandbox" if KEY else "demo"})
             route = re.fullmatch(r"/api/ops/conversations/([a-f0-9]{32})(?:/(takeover|resume|reply))?", path)
@@ -215,7 +251,10 @@ def poll():
                 for event in feed["data"]:
                     STORE.start(SCOPE, event)
                 page = feed.get("next_page") or 1
-            STORE.tick(SCOPE, CLIENT)
+                STORE.tick(SCOPE, CLIENT)
+            else:
+                for scope in STORE.demo_scopes(time.time() - DEMO_AGE):
+                    STORE.tick(scope, CLIENT)
             with STORE.eval_lock:
                 scopes = list(STORE.eval_keys)
             for scope in scopes:

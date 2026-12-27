@@ -2,9 +2,9 @@
 
 Dellivery Rescue opens a multilingual delivery chat when the transport management system (TMS) reports a failed delivery. It collects a correction, asks the customer to confirm it, and records the result in the TMS. The ops desk shows the queue, chat, timeline and pilot metrics.
 
-[Live demo](https://dellivery-rescue-g285.onrender.com/) · [Walkthrough](docs/walkthrough.md)
+[Live demo](https://dellivery-rescue-g285.onrender.com/) · [Walkthrough](docs/walkthrough.md) · [Service executive guide](docs/service-journey.md)
 
-The public demo uses Render Free in Singapore. It can take about a minute to wake after inactivity. The demo uses ephemeral storage. It can be reset by a restart or deploy. Its test hooks write to the supplied TMS sandbox, and no external AI provider is called.
+The public demo uses Render Free in Singapore. It can take about a minute to wake after inactivity. The demo starts a separate workspace in each browser and uses ephemeral storage. It can be reset by a restart or deploy. Its test hooks write to the supplied TMS sandbox, and no external AI provider is called.
 
 ## Run
 

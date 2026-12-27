@@ -69,6 +69,19 @@ class RescueTests(unittest.TestCase):
         self.assertEqual(next(iter(upstream.applied.values()))["slot"], "afternoon")
         self.assertEqual(self.store.get(s["id"])["status"], "resolved")
 
+    def test_opt_out_preserves_recorded_rescue(self):
+        client = DemoTMS()
+        s = self.store.start("test", event())
+        with patch.object(agent, "local_date", return_value=dt.date(2026, 12, 23)):
+            self.store.turn(s["id"], "Tomorrow afternoon", client)
+            self.store.turn(s["id"], "Yes, correct", client)
+        resolved = self.store.get(s["id"])
+        self.store.turn(s["id"], "STOP", client)
+        suppressed = self.store.get(s["id"])
+        self.assertEqual(suppressed["status"], "opted_out")
+        self.assertEqual(suppressed["delivery_outcome"], "reattempt")
+        self.assertEqual(suppressed["resolved_at"], resolved["resolved_at"])
+
     def test_opt_out_applies_during_human_takeover_and_to_next_shipment(self):
         client = DemoTMS()
         first = self.store.start("test", event())
@@ -91,6 +104,8 @@ class RescueTests(unittest.TestCase):
         self.assertEqual(found["reminder_sent"], 1)
         self.assertEqual(found["no_reply_handoff"], 1)
         self.assertEqual(s["status"], "needs_review")
+        self.assertEqual(self.store.turn(s["id"], "Tomorrow morning", DemoTMS()), [])
+        self.assertEqual(self.store.get(s["id"])["status"], "needs_review")
 
     def test_sunday_is_not_offered(self):
         s = self.store.start("test", event())

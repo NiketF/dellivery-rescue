@@ -3,66 +3,110 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eef2ef">
+  <meta name="theme-color" content="#17234b">
   <title>Dellivery Rescue</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="mark" aria-hidden="true">↗</div>
-    <div class="identity"><strong>Dellivery</strong><span>Rescue desk</span></div>
-    <div class="mode" id="mode" hidden><span></span><b id="mode-label"></b></div>
-  </header>
-  <main id="ops" class="workspace" hidden>
-    <div class="page-title"><div><h1>Delivery exceptions</h1><p>Track failed deliveries and help customers receive their parcels.</p></div>
-      <button id="refresh" class="quiet" type="button">↻ Refresh</button></div>
-    <p id="error" class="error" role="status" hidden></p>
-    <form id="login" class="login" hidden><label for="secret">Team access token</label><input type="password" id="secret" autocomplete="off" required>
-      <button>Open desk</button></form>
-    <div id="desk" hidden>
-      <section class="metrics" aria-label="Pilot metrics">
-        <div><span>Contacted</span><strong id="contacted">–</strong><small>Chats started</small></div>
-        <div><span>Resolved</span><strong id="resolved">–</strong><small>Confirmed TMS outcomes</small></div>
-        <div><span>Rescue rate</span><strong id="rescued">–</strong><small>Rescue actions / contacted</small></div>
-        <div><span>Median resolution</span><strong id="median">–</strong><small>From first outreach</small></div>
-      </section>
-      <div class="content">
-        <section class="queue" aria-label="Shipment queue">
-          <div class="section-heading"><h2>Shipment queue</h2><span id="count"></span></div>
-          <div class="filters"><input id="search" type="search" placeholder="Find AWB or brand" aria-label="Search shipments">
-            <select id="filter" aria-label="Filter by status">
-              <option value="">All statuses</option><option value="active">In progress</option>
-              <option value="needs_review">Needs review</option><option value="human">Human takeover</option>
-              <option value="resolved">Resolved</option><option value="returned">Returned</option>
-              <option value="opted_out">Opted out</option><option value="closed">Closed</option>
-            </select>
-          </div>
-          <div id="queue-list" class="queue-list"></div>
+  <main id="ops" class="ops-shell" hidden>
+    <aside class="rail">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">d.</span><span><strong>Dellivery</strong><small>Rescue desk</small></span></a>
+      <nav aria-label="Desk navigation">
+        <a class="nav-active" href="/" aria-current="page"><span aria-hidden="true">▤</span> Delivery desk</a>
+        <button id="guide" type="button"><span aria-hidden="true">?</span> Executive guide</button>
+      </nav>
+      <div class="rail-footer" id="mode" hidden><span class="live-dot" aria-hidden="true"></span><span id="mode-label"></span></div>
+    </aside>
+    <div class="workspace">
+      <header class="page-title">
+        <div><h1>Delivery desk</h1><p>Review missed deliveries, follow the conversation, and confirm what changed.</p></div>
+        <button id="refresh" class="quiet" type="button"><span aria-hidden="true">↻</span> Refresh</button>
+      </header>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p id="initial" class="loading" role="status">Loading the delivery desk…</p>
+      <form id="login" class="panel login" hidden>
+        <label for="secret">Team access token</label><input type="password" id="secret" autocomplete="off" required>
+        <button class="primary">Open desk</button>
+      </form>
+      <div id="desk" hidden>
+        <section id="demo" class="demo-banner" aria-labelledby="demo-title" hidden>
+          <div><h2 id="demo-title">Try a delivery rescue</h2><p>Open the customer chat, send a suggested reply, then confirm. Return here to see the case status and activity change.</p></div>
+          <button id="new-demo" class="quiet" type="button">Start fresh demo</button>
         </section>
-        <section class="detail" aria-label="Selected shipment">
-          <div id="empty" class="empty"><p>Select a shipment to view its conversation.</p></div>
-          <div id="detail" hidden>
-            <div class="detail-title"><div><h2 id="awb"></h2><p id="shipment-meta"></p></div><span id="status" class="pill"></span></div>
-            <div class="actions"><a id="customer-link" class="quiet" target="_blank" rel="noopener">Open customer chat ↗</a>
-              <button id="takeover" type="button">Take over</button></div>
-            <div class="tabs"><button id="tab-chat" aria-pressed="true">Conversation</button><button id="tab-time" aria-pressed="false">Timeline</button></div>
-            <div id="thread" class="thread" aria-live="polite"></div>
-            <div id="timeline" class="timeline" aria-live="polite" hidden></div>
-            <form id="reply" class="composer" hidden><input id="reply-text" required maxlength="1200" autocomplete="off" aria-label="Operator reply" placeholder="Reply as an operator"><button>Send</button></form>
-          </div>
+        <section class="metrics" aria-label="Pilot metrics">
+          <article><span>Chats started</span><strong id="contacted">–</strong><small>Initial messages sent</small></article>
+          <article><span>Outcomes recorded</span><strong id="resolved">–</strong><small id="resolved-note">Rescue actions and returns</small></article>
+          <article><span>Rescue rate</span><strong id="rescued">–</strong><small id="rescued-note">Rescue actions ÷ chats started</small></article>
+          <article><span>Median resolution</span><strong id="median">–</strong><small>From outreach to recorded outcome</small></article>
         </section>
+        <div class="content">
+          <section class="panel queue" aria-labelledby="queue-heading">
+            <div class="section-heading"><h2 id="queue-heading">Shipment queue</h2><span id="count" class="count"></span></div>
+            <div class="filters"><input id="search" type="search" placeholder="Search tracking ID or brand" aria-label="Search shipments">
+              <select id="filter" aria-label="Filter by status">
+                <option value="">All statuses</option><option value="active">In progress</option>
+                <option value="needs_review">Needs review</option><option value="human">With an operator</option>
+                <option value="resolved">Rescue recorded</option><option value="returned">Return recorded</option>
+                <option value="opted_out">Opted out</option><option value="closed">Closed</option>
+              </select>
+            </div>
+            <div id="queue-list" class="queue-list"></div>
+          </section>
+          <section class="panel detail" aria-label="Selected shipment">
+            <div id="empty" class="empty" role="status"><p>Select a shipment to view its conversation.</p></div>
+            <div id="detail" hidden>
+              <div class="detail-title"><div><h2 id="awb" tabindex="-1"></h2><p id="shipment-meta"></p></div><span id="status" class="pill"></span></div>
+              <div class="case-next" id="case-next" aria-live="polite"><strong id="case-summary"></strong><p id="case-hint"></p></div>
+              <div class="actions">
+                <a id="customer-link" class="primary" target="_blank" rel="noopener">Open customer chat <span aria-hidden="true">↗</span></a>
+                <button id="takeover" class="quiet" type="button">Take over</button>
+              </div>
+              <div class="tabs" aria-label="Shipment views"><button id="tab-chat" type="button" aria-pressed="true">Conversation</button><button id="tab-time" type="button" aria-pressed="false">Activity</button></div>
+              <div id="thread" class="thread" role="log"></div>
+              <div id="timeline" class="timeline" aria-live="polite" hidden></div>
+              <form id="reply" class="composer" hidden><label class="sr-only" for="reply-text">Operator reply</label><input id="reply-text" required maxlength="1200" autocomplete="off" placeholder="Message the customer as the operator"><button class="primary">Send</button></form>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
+    <dialog id="guide-dialog" aria-labelledby="guide-title">
+      <div class="guide-top"><h2 id="guide-title">Executive guide</h2><form method="dialog"><button class="quiet">Close</button></form></div>
+      <ol class="guide-steps">
+        <li><strong>Find and review the shipment.</strong> Search by tracking ID or brand. Check the reason, previous messages and current status.</li>
+        <li><strong>Let the customer confirm the change.</strong> The chat can collect a new slot, address, payment request or return. A proposed change waits for customer confirmation.</li>
+        <li><strong>Verify the outcome in Activity.</strong> Check for a recorded result. A payment request can send a link while payment remains pending.</li>
+        <li><strong>Take over when the case needs a person.</strong> Claim the chat before you reply. If a transport update is unverified, check the transport system before arranging another one.</li>
+      </ol>
+      <h3>When a case gets stuck</h3>
+      <dl class="guide-cases">
+        <dt>No reply</dt><dd>One reminder goes out. The case then moves to Needs review.</dd>
+        <dt>Bad address or slot</dt><dd>Ask for a corrected pincode, landmark or date. Sundays and dates more than three days ahead are unavailable.</dd>
+        <dt>Refusal or abuse</dt><dd>Confirm a return with the customer. Close an abusive conversation politely.</dd>
+        <dt>STOP</dt><dd>Outreach stops. The desk cannot send another message to that customer.</dd>
+      </dl>
+    </dialog>
   </main>
   <main id="chat" class="chat-page" hidden>
     <section class="customer-chat">
-      <header><div class="avatar">D</div><div><h1>Dellivery Support</h1><p id="chat-meta">Delivery help</p></div></header>
-      <div id="chat-thread" class="thread" aria-live="polite"></div>
-      <p id="chat-error" class="error" role="status" hidden></p>
-      <form id="chat-form" class="composer"><input id="chat-text" required maxlength="1200" autocomplete="off" aria-label="Your message" placeholder="Type a message"><button>Send</button></form>
-      <p class="chat-foot" id="chat-foot">Send STOP to opt out.</p>
+      <header class="chat-header"><span class="brand-mark" aria-hidden="true">d.</span><div><h1 id="chat-title">Dellivery Support</h1><p id="chat-meta">Delivery help</p></div><span id="chat-demo" class="chat-demo" hidden>Demo</span></header>
+      <div id="chat-context" class="chat-context" hidden><strong id="chat-context-title"></strong><p id="chat-context-body"></p></div>
+      <div id="chat-thread" class="thread" role="log"></div>
+      <div id="chat-suggestions" class="suggestions" hidden></div>
+      <div class="chat-controls">
+        <p id="chat-error" class="error" role="alert" hidden></p>
+        <button id="chat-retry" class="quiet" type="button" hidden>Try again</button>
+        <p id="chat-busy" class="busy" role="status" hidden></p>
+        <form id="chat-form" class="composer" hidden><label class="sr-only" for="chat-text">Your message</label><input id="chat-text" required maxlength="1200" autocomplete="off" placeholder="Type a message"><button class="primary" id="chat-send">Send</button></form>
+        <div class="chat-foot"><small id="chat-foot"></small><button id="chat-stop" type="button" class="text-button" hidden>Stop messages</button></div>
+      </div>
     </section>
+    <dialog id="stop-dialog" aria-labelledby="stop-title">
+      <div class="guide-top"><h2 id="stop-title">Stop messages?</h2></div>
+      <p id="stop-body"></p>
+      <form method="dialog" class="dialog-actions"><button class="quiet" id="stop-cancel" value="cancel">Keep chat</button><button class="primary" id="stop-confirm" value="stop">Stop messages</button></form>
+    </dialog>
   </main>
 </body>
 </html>

@@ -179,6 +179,7 @@ def step(state, raw, tms, today=None):
         state.update(status="closed", outcome="close_politely", pending=None)
         return reply(c.CLOSE), None
     if word(PROMISE, s):
+        state["pending"] = None
         return reply(c.NO_PROMISE), None
     if word(OFF_TOPIC, s):
         return reply(c.REDIRECT), None
