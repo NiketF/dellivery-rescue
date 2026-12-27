@@ -52,3 +52,17 @@ The corpus harness checks the outcome, language, selected slot or corrected addr
 4. The team can take over and reply, then resume automation. STOP immediately blocks further automated and operator messages. The database contains restricted chat text, including any address typed by the customer. The public demo uses fictional data. Phone numbers from the feed are converted to keyed contact fingerprints, and raw chat text and TMS credentials do not enter diagnostic logs.
 
 See [discovery](docs/discovery.md) for client context, pilot metrics and rollout scope.
+
+## Test access and feature status
+
+The public demo requires no login. Open a customer chat from its shipment row. For a live test case, use **Desk guide → Verify a shipment in the live sandbox** with a fresh AWB and your own sandbox key. There are no shared test credentials. When running the full polling mode, use the team token you set in OPS_TOKEN.
+
+Available: polling, multilingual web chat, confirmed TMS write-back, reminder and handoff, opt-out, timeline, ops takeover, evaluation hooks, and the offline corpus harness. The web chat is the pilot channel. Brand-level configuration, outbound voice and measured cost per delivered rescue are outside this build.
+
+## AI usage log
+
+- **Build assistance** — Codex assisted with implementation, the interface, testing, and documentation. The review used the brief, the source code, targeted tests, the live browser and TMS read-backs.
+- **Runtime** — A small local multilingual intent classifier helps choose a clarification question. The dialog policy checks constraints and explicit consent before writing. There is no external LLM or third-party prompt log.
+- **Validation** — The supplied 300 cases passed the offline corpus check. The live sandbox checks verified reschedule, address update, payment-link request, return and opt-out. A fault test covers a write that succeeds before its response is lost.
+
+See [architecture](ARCHITECTURE.md) and [.env.example](.env.example). Copy the example settings as needed and export them into your shell or hosting environment.
