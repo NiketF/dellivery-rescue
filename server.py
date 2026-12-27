@@ -13,6 +13,7 @@ from http.cookies import SimpleCookie, CookieError
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import agent
 from service import DemoTMS, Store, seed_demo
 from tms import TMS, TmsError
 
@@ -37,10 +38,11 @@ def public(s, chat=False):
     fields = ("awb", "brand", "status", "language", "reason", "outcome", "result")
     if chat:
         return {**{k: s.get(k) for k in (*fields, "messages")},
-                "demo": s["scope"].startswith("demo-"),
+                "demo": s["scope"].startswith("demo-") and not s.get("tms_ref"),
                 "can_confirm": s["status"] == "active" and bool(s.get("pending")) and not s.get("operation")}
     return {**{k: s.get(k) for k in (*fields, "id", "city", "started", "first_reply", "closed")},
-            "awaiting_confirmation": s["status"] == "active" and bool(s.get("pending"))}
+            "awaiting_confirmation": s["status"] == "active" and bool(s.get("pending")),
+            "sandbox_linked": bool(s.get("tms_ref"))}
 
 
 def metrics(rows):
@@ -146,6 +148,20 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(400, "Check the submitted fields.")
         return value.strip()
 
+    def lookup_sandbox(self):
+        body = self.body()
+        awb = self.text_value(body, "awb", 80)
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", awb):
+            raise APIError(400, "Invalid AWB.")
+        key = self.text_value(body, "tms_api_key", 200)
+        if not re.fullmatch(r"[\x21-\x7e]+", key):
+            raise APIError(400, "Invalid sandbox key.")
+        client = TMS(key)
+        event = client.lookup(awb)
+        if not event:
+            raise APIError(404, "NDR not found for that AWB.")
+        return key, client, event
+
     def dispatch(self, method):
         path = urlsplit(self.path).path
         if method == "GET" and path in FILES:
@@ -158,17 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             if not EVAL or method != "POST":
                 raise APIError(404, "Route not found.")
             if path == "/api/eval/conversations":
-                body = self.body()
-                awb = self.text_value(body, "awb", 80)
-                if not re.fullmatch(r"[A-Za-z0-9_-]+", awb):
-                    raise APIError(400, "Invalid AWB.")
-                key = self.text_value(body, "tms_api_key", 200)
-                if not re.fullmatch(r"[\x21-\x7e]+", key):
-                    raise APIError(400, "Invalid sandbox key.")
-                client = TMS(key)
-                event = client.lookup(awb)
-                if not event:
-                    raise APIError(404, "NDR not found for that AWB.")
+                key, client, event = self.lookup_sandbox()
                 scope = "eval-" + client.scope
                 STORE.retain_eval_key(scope, key)
                 s = STORE.start(scope, event)
@@ -187,13 +193,25 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/ops/"):
             self.require_ops()
+            if method == "POST" and path == "/api/ops/sandbox":
+                scope = self.ops_scope()
+                if KEY or not EVAL or not scope:
+                    raise APIError(404, "Open the demo workspace before importing a sandbox shipment.")
+                key, client, event = self.lookup_sandbox()
+                if client.shipment(event["awb"]).get("opted_out"):
+                    raise APIError(409, "This test shipment has already opted out. Use a fresh test shipment.")
+                reference = scope + ":" + client.scope
+                STORE.retain_eval_key(reference, key)
+                state = STORE.start(scope, event, tms_ref=reference)
+                return self.json({"conversation_id": state["id"]})
             restart = method == "POST" and path == "/api/ops/demo"
             if restart and KEY:
                 raise APIError(404, "Route not found.")
             if restart or (method == "GET" and path == "/api/ops/queue"):
                 rows = STORE.recent(self.ops_scope(create=True, fresh=restart))
                 return self.json({"rows": [public(s) for s in rows], "metrics": metrics(rows),
-                                  "mode": "sandbox" if KEY else "demo"})
+                                  "mode": "sandbox" if KEY else "demo",
+                                  "can_import_sandbox": EVAL and not KEY})
             route = re.fullmatch(r"/api/ops/conversations/([a-f0-9]{32})(?:/(takeover|resume|reply))?", path)
             if route:
                 s = self.find(route[1], "ops")
@@ -217,7 +235,11 @@ class Handler(BaseHTTPRequestHandler):
                 request_id = body.get("request_id")
                 if request_id is not None and (not isinstance(request_id, str) or len(request_id) > 80):
                     raise APIError(400, "Invalid request ID.")
-                STORE.turn(s["id"], self.text_value(body), CLIENT, request_id)
+                client = STORE.eval_client(s["tms_ref"]) if s.get("tms_ref") else CLIENT
+                text = self.text_value(body)
+                if not client and not agent.word(agent.STOP, agent.normalize(text).casefold()):
+                    raise APIError(409, "Sandbox connection expired. Ask the desk to import this shipment again.")
+                STORE.turn(s["id"], text, client, request_id)
                 s = STORE.get(s["id"])
             return self.json(public(s, chat=True))
         raise APIError(404, "Route not found.")
@@ -257,7 +279,7 @@ def poll():
                 for scope in STORE.demo_scopes(time.time() - DEMO_AGE):
                     STORE.tick(scope, CLIENT)
             with STORE.eval_lock:
-                scopes = list(STORE.eval_keys)
+                scopes = [scope for scope in STORE.eval_keys if scope.startswith("eval-")]
             for scope in scopes:
                 client = STORE.eval_client(scope)
                 if client:

@@ -1,15 +1,22 @@
-# Walkthrough
+# Dellivery walkthrough
 
-1. Open the desk. Choose a shipment and open **Customer chat**. Show how the opening question follows the NDR reason.
-2. Type a delivery day and time. Use a day that is valid in IST. Show the confirmation before approving it. Check the timeline for the write request and confirmation. In the demo workspace, these are simulated. For live TMS proof, use the evaluator routes or a desk configured with a sandbox key.
-3. Choose the Tamil payment case. Type “ஆன்லைனில் செலுத்தலாமா?” and then “ஆம், சரி”. The agent asks for consent first. The TMS handles the payment link.
-4. Open a different chat. Take over from the desk and send a reply. Send STOP from the customer window. Check that the desk marks the chat opted out. The automation and operator cannot send more messages.
-5. Show the corpus evaluation and explain the difference between a rescue action and a parcel confirmed delivered.
+## Two-minute demo
 
-## Explain a wrong reschedule to the ops head
+1. Open the [live delivery desk](https://dellivery-rescue-g285.onrender.com/). Select **Desk guide → Start fresh practice** if this browser already ran a demo.
+2. Open **DLV-10428 → Open customer chat**. Choose the suggested afternoon slot and send it. Show the desk's **Waiting for customer confirmation** state. The transport update has not been sent.
+3. Send the suggested confirmation. Back in the desk, open **Shipment history** and show the recorded slot. The demo moves from zero to one rescue action across five chats. This is a simulated outcome.
+4. Select **Needs review**. Open the overdue shipment and show the reminder and handoff in Shipment history. Select **Take over chat** to show the operator's message box.
 
-“I would stop automation on that case and check the conversation and the TMS timeline. I would confirm the customer's requested slot with the desk. If the TMS already accepted a wrong slot, I would ask the desk to correct it through its approved process and check that the courier sees the updated run. I would use the same operation ID if only the response was missing. Then I would add the incident to our test set and check recent cases for the same error.”
+## Live sandbox proof
 
-## Scope and the first week
+Open **Desk guide → Verify a shipment in the live sandbox**. Enter a fresh failed shipment's AWB and the key for your contest sandbox. Use a different shipment from practice and from any earlier sandbox write test. After import, the shipment is labeled **Live sandbox**. Open its customer chat, request a valid slot and confirm. Show **Transport update recorded** in Shipment history. Read the shipment in the sandbox to check the slot. Keep the key off screen.
 
-Use a web chat for the pilot, a single polling worker and one results queue. This keeps the team focused on correct writes and customer consent. Track outreach time, contact and reply rates, confirmed dispositions, TMS write errors, incorrect reschedules and opt-outs. Use final TMS delivery outcomes to measure RTO and re-attempt success. Compare with similar shipments outside the pilot.
+The public practice cases use simulated writes. An imported sandbox case uses the supplied key for actual writes, as do the two separate evaluator routes. The import verifies one shipment at a time. A deployment with TMS_API_KEY configured polls the paginated NDR feed automatically.
+
+## If the ops head asks about a wrong reschedule
+
+“I would take over the chat and check the customer’s last explicit confirmation and the TMS timeline. If the request timed out, I would first check whether the TMS had saved it. The retry reuses the same operation ID. If the TMS saved the wrong slot, I would confirm the correct slot with the customer, have the desk follow its correction process, and verify what the courier sees. I tested wording such as ‘not morning’ and ‘I don't want to return the parcel’ because a mistaken proposal can lead to a mistaken confirmation.”
+
+## What to measure in week one
+
+Measure time from NDR to first outreach, customer replies, verified TMS updates, false reschedules, and opt-outs. Compare final RTO and re-attempt delivery rates with a matched group or baseline. A booked slot, corrected address, or payment link is a rescue action. It still needs a final delivery outcome before it counts as a rescued parcel.

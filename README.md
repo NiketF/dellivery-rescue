@@ -28,7 +28,7 @@ To run against the contest sandbox, create a dedicated key at the [sandbox API](
 
 Use one application instance behind HTTPS. The SQLite write journal and rate limiter assume one instance. Sandbox evaluator keys are held in process memory for six hours. After a restart or expiry, call the start hook again with the same key. Stored conversations are isolated by tenant and evaluator conversations are excluded from the public ops demo.
 
-The deployment can leave TMS_API_KEY unset so judges can open the demo desk without a sign-in. With ENABLE_EVAL=1, their evaluator calls still perform real writes against their sandbox tenant. To evaluate the live ops poller itself, use a separate deployment with TMS_API_KEY and OPS_TOKEN.
+The deployment can leave TMS_API_KEY unset so judges can open the demo desk without a sign-in. With ENABLE_EVAL=1, their evaluator calls still perform real writes against their sandbox tenant. For a browser-to-sandbox check, open **Desk guide → Verify a shipment in the live sandbox**. Import one fresh AWB with its sandbox key, then use its **Live sandbox** customer chat. The key stays in process memory. After expiry or restart, import the same AWB and key to restore the connection. To exercise continuous paginated polling, run with TMS_API_KEY and OPS_TOKEN.
 
 ## Evaluator hooks
 

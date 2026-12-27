@@ -155,3 +155,8 @@ dialog::backdrop { background: #172a318c; }
   .chat-page { padding: 0; }
   .customer-chat { height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
 }
+
+.sandbox-proof { margin-top: var(--u3); }
+.sandbox-proof summary { cursor: pointer; font-weight: 650; }
+.sandbox-proof form { display: grid; gap: var(--u2); }
+.sandbox-proof form button { justify-self: start; }

@@ -131,7 +131,7 @@ class Store:
                 conn.execute("INSERT OR IGNORE INTO suppressions VALUES (?, ?)",
                              (s["scope"], s["contact"]))
 
-    def start(self, scope, event):
+    def start(self, scope, event, tms_ref=None):
         identity = uuid.uuid5(uuid.NAMESPACE_URL, scope + "/" + event["ndr_id"]).hex
         with self.lock(identity):
             current = self.get(identity)
@@ -148,6 +148,8 @@ class Store:
                  "status": "active", "outcome": None, "started": now(), "first_reply": None,
                  "reminded": False, "pending": None, "operation": None, "messages": [], "timeline": [],
                  "chat_token": secrets.token_urlsafe(24)}
+            if tms_ref:
+                s["tms_ref"] = tms_ref
             timeline(s, "ndr_received", reason=s["reason"])
             if self.suppressed(s):
                 s.update(status="opted_out", outcome="opt-out", closed=now())
@@ -179,7 +181,7 @@ class Store:
             s.update(result=result, delivery_outcome=action, resolved_at=closed)
         s.update(status=target, outcome=action, pending=None, operation=None, closed=closed)
         timeline(s, "write_confirmed", action=action)
-        if line is None:
+        if line is None or self.suppressed(s):
             return []
         detail = ""
         if action == "reattempt":
@@ -189,7 +191,9 @@ class Store:
 
     def _begin(self, s, client, proposal):
         action = proposal["action"]
-        stable = str(uuid.uuid5(uuid.NAMESPACE_URL, s["id"] + ":" + action))
+        # The same NDR can be opened in the evaluator and in the live desk.
+        operation_scope = client.scope + ":" + s["ndr"] if isinstance(client, TMS) else s["id"]
+        stable = str(uuid.uuid5(uuid.NAMESPACE_URL, operation_scope + ":" + action))
         s["operation"] = {**proposal, "id": stable, "retryable": True, "retry_at": now() + 60}
         if action == "opt-out":
             if s["status"] in {"resolved", "returned"} and not s.get("delivery_outcome"):
@@ -198,6 +202,9 @@ class Store:
             self.suppress(s)
         timeline(s, "write_started", action=action)
         self.save(s)
+        if not client:
+            timeline(s, "write_unverified", action=action, status=503)
+            return []
         replies = self._commit(s, client)
         if s["operation"]:
             s["operation"]["warned"] = True
@@ -244,7 +251,7 @@ class Store:
             if s["status"] in TERMINAL or self.suppressed(s):
                 raise ValueError("This conversation is closed.")
             if action == "takeover":
-                s["status"] = "human"
+                s.update(status="human", pending=None, slot_draft={}, address_draft={})
                 timeline(s, "human_takeover")
             elif action == "reply" and s["status"] == "human":
                 if agent.word(agent.PROMISE, text):
@@ -266,7 +273,10 @@ class Store:
                 s = self.get(row["id"])
                 op = s["operation"]
                 if op and s["status"] != "human" and op.get("retryable") and op["retry_at"] <= at:
-                    self._commit(s, client)
+                    writer = self.eval_client(s["tms_ref"]) if s.get("tms_ref") else client
+                    if not writer:
+                        continue
+                    self._commit(s, writer)
                 elif not s["first_reply"] and s["status"] == "active" and not self.suppressed(s):
                     if not s["reminded"] and at - s["started"] >= REMIND_AFTER:
                         message(s, "agent", agent.say(s, c.REMINDER))

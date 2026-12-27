@@ -81,6 +81,16 @@
         <p>Open the Wakefit customer chat, send the suggested slot, and confirm it. Check the result in Shipment history. Use Needs review to practice taking over a case.</p>
         <button id="new-demo" class="quiet" type="button">Start fresh practice</button>
       </section>
+      <details id="sandbox-proof" class="practice sandbox-proof" hidden>
+        <summary>Verify a shipment in the live sandbox</summary>
+        <p>Import a fresh failed shipment from your contest sandbox. Replies in that shipment's customer chat can update the sandbox.</p>
+        <form id="sandbox-form">
+          <label for="sandbox-awb">Tracking ID (AWB)</label><input id="sandbox-awb" required maxlength="80" autocomplete="off">
+          <label for="sandbox-key">Sandbox API key</label><input id="sandbox-key" type="password" required maxlength="200" autocomplete="off">
+          <button class="quiet">Import shipment</button>
+          <p id="sandbox-error" class="error" role="alert" hidden></p>
+        </form>
+      </details>
       <ol class="guide-steps">
         <li><strong>Find and review the shipment.</strong> Search by tracking ID or brand. Check the reason, previous messages and current status.</li>
         <li><strong>Let the customer confirm the change.</strong> The chat can collect a new slot, address, payment request or return. A proposed change waits for customer confirmation.</li>

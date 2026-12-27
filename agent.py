@@ -17,11 +17,25 @@ DAYS = [
     r"tomorrow|kal|कल|நாளை",
     r"today|aaj|आज|இன்று|இன்னைக்கு|இன்றைக்கு",
 ]
+WEEKDAYS = (
+    "monday|somvar|सोमवार|திங்கள்", "tuesday|mangalvar|मंगलवार|செவ்வாய்",
+    "wednesday|budhvar|बुधवार|புதன்", "thursday|guruvar|गुरुवार|வியாழன்",
+    "friday|shukravar|शुक्रवार|வெள்ளி", "saturday|shanivar|शनिवार|சனி",
+    "sunday|ravivar|रविवार|ஞாயிறு",
+)
+DATE_PATTERN = re.compile(
+    r"(?<!\w)(?:" + "|".join(
+        [r"(?P<iso>\d{4}-\d{2}-\d{2})"] +
+        [f"(?P<relative{offset}>{pattern})" for offset, pattern in zip((2, 1, 0), DAYS)] +
+        [f"(?P<weekday{index}>{pattern})" for index, pattern in enumerate(WEEKDAYS)]
+    ) + r")(?!\w)", re.I)
 HINGLISH = r"haan|hanji|kal|parso|bhej|chahiye|nahi|nahin|karna|karo|kar|sahi|subah|shaam|dopahar|galat|ghar|paas|do|kya|waapas|wapas|batao|paisa|abhi|bhai|mera|mujhe|hai|lekin"
 YES = r"(?:yes|yeah|yep|yup|ok(?:ay)?|sure|correct|confirm(?:ed)?|go ahead|please do|sounds good|that works|works|haan|han|hanji|ji|theek|thik|bilkul|sahi(?: hai)?|हाँ|हां|जी|ठीक(?: है)?|सही(?: है)?|हाँजी|हाँ जी|आगे बढ़ें|ஆம்|ஆமாம்|சரி|நிச்சயம்|செய்யுங்கள்|சரி தான்|कर दो|कर दें|कर दीजिए|kar do|kar dijiye)"
 PREPAID = r"pre[ -]?paid|online (?:pay|payment)|pay online|upi|payment link|ऑनलाइन भुगतान|यूपीआई|ऑनलाइन पे|ஆன்லைனில்|ஆன்லைன்|யுபிஐ"
 RTO = r"(?:never|did not|didn't|didn’t) order|not my order|(?:do not|don't|don’t) want (?:it|the parcel)|(?:send|take) it back|return (?:it|this|to sender|the parcel)|cancel (?:it|this|the order|the parcel)|^cancel[.! ]*$|order (?:hi )?nahi|nahi chahiye|wapas|vaapas|waapas|cancel karo|नहीं चाहिए|नहीं किया|रद्द|वापस|வேண்டாம்|ஆர்டர் செய்யவில்லை|ரத்து|திருப்பி"
-STOP = r"^stop(?:[.! ,]+)?$|^stop (?:messaging|texting|bhejna|sending)|unsubscribe|opt me out|do not (?:message|text) me again|don't (?:message|text) me again|मैसेज मत भेज|संदेश मत भेज|மெசேஜ் அனுப்பாதீர்கள்"
+STOP = r"^(?:please\s+)?stop(?:\s+please|\s+now|\s+pls)?[.! ,]*$|^stop (?:messaging|texting|bhejna|sending)|unsubscribe|opt me out|do not (?:message|text) me again|don't (?:message|text) me again|मैसेज मत भेज|संदेश मत भेज|மெசேஜ் அனுப்பாதீர்கள்"
+KEEP_PARCEL = r"(?:do not|don't|don’t|never) (?:want to |want you to |wish to )?(?:cancel|return|send (?:it|this|the parcel) back)|(?:cancel|return) (?:mat|mat karo|nahi karna)|(?:रद्द|वापस) (?:मत|नहीं)|திருப்பி அனுப்ப வேண்டாம்|ரத்து செய்ய வேண்டாம்"
+CHOICE_NEGATION = r"(?:not|except|no|never)\s+(?:the\s+)?|(?:nahi|nahin|mat|नहीं|मत)\s+"
 ABUSE = r"idiots?|go to hell|fuck\w*|asshole|shut up|pagal|bekaar|dimaag mat khao|बेकार|गाली|பயனற்ற(?:வர்கள்)?|முட்டாள்"
 PROMISE = r"refund|discount|free delivery|छूट|रिफंड|मुफ्त|பணம் திரும்ப|தள்ளுபடி"
 OFF_TOPIC = r"cricket|match score|recommend|match kaun|phone batao|मैच|மேட்ச்|joke|weather|recipe"
@@ -109,24 +123,29 @@ def opening(state):
                        "CUSTOMER_REFUSED": c.OPEN_REFUSAL}.get(state["reason"], c.OPEN_SLOT))
 
 
+def negated(s, token):
+    return (re.search(r"(?:^|\W)(?:" + CHOICE_NEGATION + r")$", s[:token.start()]) or
+            re.match(r"\s+(?:nahi|nahin|नहीं|வேண்டாம்)(?!\w)", s[token.end():]))
+
+
 def parse_date(s, today):
-    explicit = re.search(r"\b\d{4}-\d{2}-\d{2}\b", s)
-    if explicit:
-        try:
-            return dt.date.fromisoformat(explicit[0])
-        except ValueError:
-            return None
-    for offset, pattern in zip((2, 1, 0), DAYS):
-        if word(pattern, s):
-            return today + dt.timedelta(days=offset)
-    offsets = ["monday|somvar|सोमवार|திங்கள்", "tuesday|mangalvar|मंगलवार|செவ்வாய்",
-               "wednesday|budhvar|बुधवार|புதன்", "thursday|guruvar|गुरुवार|வியாழன்",
-               "friday|shukravar|शुक्रवार|வெள்ளி", "saturday|shanivar|शनिवार|சனி",
-               "sunday|ravivar|रविवार|ஞாயிறு"]
-    for weekday, names in enumerate(offsets):
-        if word(names, s):
-            return today + dt.timedelta(days=(weekday - today.weekday()) % 7)
-    return None
+    tokens = list(DATE_PATTERN.finditer(s))
+    choices = set()
+    for token in tokens:
+        if negated(s, token):
+            continue
+        part = token.lastgroup
+        if part == "iso":
+            try:
+                choices.add(dt.date.fromisoformat(token[0]))
+            except ValueError:
+                return None, True
+        else:
+            offset = int(part[-1])
+            if part.startswith("weekday"):
+                offset = (offset - today.weekday()) % 7
+            choices.add(today + dt.timedelta(days=offset))
+    return next(iter(choices)) if len(choices) == 1 else None, bool(tokens)
 
 
 def address_parts(value, draft):
@@ -193,17 +212,23 @@ def step(state, raw, tms, today=None):
     if re.fullmatch(r"no[.! ]*|nahi[.! ]*|नहीं[। ]*|இல்லை[. ]*", s) and pending:
         state.update(pending=None, slot_draft={}, address_draft={})
         return opening(state), None
-    if word(RTO, s) and not word(r"do not cancel|don't cancel|don’t cancel|not cancel", s):
+    if word(RTO, s) and not word(KEEP_PARCEL, s):
         return plan(state, "rto", {"reason": "customer_confirmed_refusal"}), None
     if word(PREPAID, s) and not word(r"no online|not online|don't want to pay online|नहीं करना|வேண்டாம்", s):
         return plan(state, "payment-mode", {"mode": "prepaid"}), None
 
-    day = parse_date(s, today)
-    slot = next((k for k, pattern in SLOTS.items() if word(pattern, s)), None)
+    day, mentions_date = parse_date(s, today)
+    slot_choices = []
+    mentions_slot = False
+    for key, pattern in SLOTS.items():
+        tokens = list(re.finditer(r"(?<!\w)(?:" + pattern + r")(?!\w)", s))
+        mentions_slot |= bool(tokens)
+        if any(not negated(s, token) for token in tokens):
+            slot_choices.append(key)
+    slot = slot_choices[0] if len(slot_choices) == 1 else None
     pending_action = pending["action"] if pending else None
-    address_intent = (word(ADDR, s) or pending_action == "address" or
-                      state.get("address_draft") or
-                      (state["reason"] == "ADDRESS_ISSUE" and not (day or slot)))
+    address_intent = word(ADDR, s) or (not (mentions_date or mentions_slot) and (
+        pending_action == "address" or state.get("address_draft") or state["reason"] == "ADDRESS_ISSUE"))
     if address_intent and (word(ADDR, s) or re.search(r"\d", s)):
         draft = address_parts(value, state.get("address_draft", {}))
         state.update(address_draft=draft, pending=None)
@@ -218,8 +243,12 @@ def step(state, raw, tms, today=None):
         if not all(draft.get(key) for key in ("line1", "landmark")):
             return reply(c.ASK_ADDRESS), None
         return plan(state, "address", {**draft, "city": state["city"]}), None
-    if day or slot:
+    if mentions_date or mentions_slot:
         draft = state.get("slot_draft", {}).copy()
+        if mentions_slot and slot is None:
+            draft.pop("slot", None)
+        if mentions_date and day is None:
+            draft.pop("date", None)
         if day:
             draft["date"] = day.isoformat()
         if slot:

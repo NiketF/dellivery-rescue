@@ -132,7 +132,7 @@ function renderQueue() {
 }
 
 function outcomeCard(s) {
-  const isDemo = !$("demo").hidden;
+  const isDemo = !$("demo").hidden && !s.sandbox_linked;
   const pending = s.timeline.some((event) => event.kind === "write_unverified" ||
     event.kind === "write_left_for_review");
   const slot = s.result?.date ? " · " + s.result.date + ", " + s.result.slot + " IST" : "";
@@ -168,7 +168,8 @@ async function loadDetail(focus = false) {
   $("empty").hidden = true;
   $("detail").hidden = false;
   $("awb").textContent = s.awb;
-  $("shipment-meta").textContent = [s.brand, s.city, reasons[s.reason], languageName[s.language]].filter(Boolean).join(" · ");
+  $("shipment-meta").textContent = [s.brand, s.city, reasons[s.reason], languageName[s.language],
+    s.sandbox_linked && "Live sandbox"].filter(Boolean).join(" · ");
   $("status").textContent = statuses[s.status];
   $("status").className = "case-status " + s.status;
   $("customer-link").href = s.chat_url;
@@ -205,6 +206,7 @@ async function refresh(fresh = false) {
     $("desk").hidden = false;
     $("mode-label").hidden = false;
     $("demo").hidden = info.mode !== "demo";
+    $("sandbox-proof").hidden = !info.can_import_sandbox;
     $("mode-label").textContent = info.mode === "demo" ? "Demo workspace" : "TMS sandbox";
     rows = info.rows;
     const m = info.metrics;
@@ -292,6 +294,28 @@ function ops() {
   $("new-demo").addEventListener("click", () => {
     $("guide-dialog").close();
     refresh(true);
+  });
+  $("sandbox-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("sandbox-form").querySelector("button");
+    button.disabled = true;
+    errorAt("sandbox-error", null);
+    try {
+      const data = await api("/api/ops/sandbox", {
+        awb: $("sandbox-awb").value.trim(),
+        tms_api_key: $("sandbox-key").value.trim(),
+      });
+      $("sandbox-key").value = "";
+      $("filter").value = "";
+      $("search").value = "";
+      $("guide-dialog").close();
+      pick(data.conversation_id, false);
+      await refresh();
+    } catch (err) {
+      errorAt("sandbox-error", err);
+    } finally {
+      button.disabled = false;
+    }
   });
   $("tab-chat").addEventListener("click", () => showTab(false));
   $("tab-time").addEventListener("click", () => showTab(true));

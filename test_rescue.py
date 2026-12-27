@@ -114,6 +114,45 @@ class RescueTests(unittest.TestCase):
         self.assertIsNone(proposal)
         self.assertIsNone(s["pending"])
 
+    def test_explicit_keep_request_and_negated_slot(self):
+        s = self.store.start("test", event())
+        today = dt.date(2026, 12, 23)
+        reply, write = agent.step(s, "I don't want to return the parcel. Tomorrow afternoon, not morning.",
+                                  DemoTMS(), today)
+        self.assertIsNone(write)
+        self.assertIn("afternoon", reply)
+        self.assertEqual(s["pending"]["action"], "reattempt")
+        self.assertEqual(s["pending"]["payload"]["slot"], "afternoon")
+
+    def test_ambiguous_or_negated_day_clears_old_proposal(self):
+        s = self.store.start("test", event())
+        today = dt.date(2026, 12, 23)
+        agent.step(s, "Tomorrow afternoon", DemoTMS(), today)
+        reply, write = agent.step(s, "Not tomorrow, Friday or Saturday afternoon", DemoTMS(), today)
+        self.assertEqual(reply, agent.say(s, c.ASK_SLOT))
+        self.assertIsNone(write)
+        self.assertIsNone(s["pending"])
+
+    def test_opt_out_works_with_polite_suffix_when_sandbox_is_unavailable(self):
+        s = self.store.start("test", event())
+        self.assertEqual(self.store.turn(s["id"], "STOP please", None), [])
+        current = self.store.get(s["id"])
+        self.assertEqual(current["status"], "opted_out")
+        self.assertEqual(current["operation"]["action"], "opt-out")
+        self.assertTrue(self.store.suppressed(current))
+
+    def test_takeover_invalidates_a_previous_proposal(self):
+        s = self.store.start("test", event())
+        client = DemoTMS()
+        with patch.object(agent, "local_date", return_value=dt.date(2026, 12, 23)):
+            self.store.turn(s["id"], "Tomorrow afternoon", client)
+            self.store.ops(s["id"], "takeover")
+            self.store.ops(s["id"], "resume")
+            self.store.turn(s["id"], "Yes, correct", client)
+        current = self.store.get(s["id"])
+        self.assertIsNone(current["pending"])
+        self.assertIsNone(current["outcome"])
+
     def test_refusal_beats_the_previous_proposal(self):
         s = self.store.start("test", event())
         today = dt.date(2026, 12, 23)
